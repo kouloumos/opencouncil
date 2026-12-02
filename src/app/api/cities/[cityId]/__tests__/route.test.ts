@@ -16,6 +16,7 @@ jest.mock('@/lib/db/cityMessages', () => ({
 }));
 jest.mock('@/lib/db/citiesAdmin', () => ({
     assertDemoChangeAllowed: jest.fn(),
+    assertAuthorityTypeAllowed: jest.fn(),
     editCityDirect: jest.fn().mockResolvedValue({ id: 'athens' }),
 }));
 jest.mock('@/lib/s3', () => ({ uploadFile: jest.fn().mockResolvedValue({ url: 'https://cdn.example.com/logo.png' }) }));
@@ -27,7 +28,7 @@ jest.mock('@/lib/db/voiceprintsDelete', () => ({
 import { DELETE, PUT } from '@/app/api/cities/[cityId]/route';
 import { getCurrentUser, isUserAuthorizedToEdit } from '@/lib/auth';
 import { deleteCity } from '@/lib/db/cities';
-import { assertDemoChangeAllowed, editCityDirect } from '@/lib/db/citiesAdmin';
+import { assertAuthorityTypeAllowed, assertDemoChangeAllowed, editCityDirect } from '@/lib/db/citiesAdmin';
 import { ConflictError } from '@/lib/api/errors';
 import { deleteVoiceDataWithoutConsent } from '@/lib/db/voiceprintsDelete';
 import { deleteCityMessage, upsertCityMessage } from '@/lib/db/cityMessages';
@@ -186,6 +187,29 @@ describe('PUT /api/cities/[cityId] demo policy', () => {
         expect((await put({ status: 'demo' })).status).toBe(200);
         expect(assertDemoChangeAllowed).not.toHaveBeenCalled();
         expect(editCityDirect).toHaveBeenCalledWith('athens', {});
+    });
+});
+
+describe('PUT /api/cities/[cityId] change of kind (#993)', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    const refusal = 'A region has no administrative body of type community. Remove the body or change its type first. Nothing was saved.';
+
+    it('answers 409 to a refused change of kind and uploads nothing', async () => {
+        jest.mocked(assertAuthorityTypeAllowed).mockRejectedValueOnce(new ConflictError(refusal));
+        const response = await put({ authorityType: 'region', logoImage: new File(['x'], 'logo.png', { type: 'image/png' }) });
+        expect(response.status).toBe(409);
+        expect(await response.json()).toEqual({ error: refusal });
+        expect(assertAuthorityTypeAllowed).toHaveBeenCalledWith('athens', 'region');
+        expect(uploadFile).not.toHaveBeenCalled();
+        expect(editCityDirect).not.toHaveBeenCalled();
+    });
+
+    it('checks no kind for a save that sends none, or for a city admin', async () => {
+        await put({ name: 'Αθήνα' });
+        jest.mocked(getCurrentUser).mockResolvedValueOnce({ isSuperAdmin: false } as Awaited<ReturnType<typeof getCurrentUser>>);
+        await put({ authorityType: 'region' });
+        expect(assertAuthorityTypeAllowed).not.toHaveBeenCalled();
     });
 });
 

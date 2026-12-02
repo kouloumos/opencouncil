@@ -3,7 +3,7 @@ import { revalidatePath, revalidateTag } from 'next/cache'
 import { uploadFile } from '@/lib/s3'
 import { STORED_IMAGE_KINDS } from '@/lib/utils/imageUpload';
 import { deleteCity, getCity, updateCityGeometry } from '@/lib/db/cities'
-import { assertDemoChangeAllowed, editCityDirect } from '@/lib/db/citiesAdmin'
+import { assertAuthorityTypeAllowed, assertDemoChangeAllowed, editCityDirect } from '@/lib/db/citiesAdmin'
 import { deleteVoiceDataWithoutConsent } from '@/lib/db/voiceprintsDelete'
 import { parseBoundaryInput } from '@/lib/utils/geojson'
 import { upsertCityMessage, deleteCityMessage } from '@/lib/db/cityMessages'
@@ -53,10 +53,12 @@ export async function PUT(request: Request, props: { params: Promise<{ cityId: s
             ...data
         } = parseFormData(formData, updateCityRequestFormDataSchema);
 
-        // `editCityDirect` checks the demo rule again inside the write. This early
-        // call keeps a refused save from uploading a logo first.
+        // `editCityDirect` checks the demo rule and the body rule again inside
+        // the write. These early calls keep a refused save from uploading a
+        // logo first.
         if (isSuperAdmin) {
             await assertDemoChangeAllowed(params.cityId, { status: data.status, realm: data.realm });
+            if (data.authorityType !== undefined) await assertAuthorityTypeAllowed(params.cityId, data.authorityType);
         }
 
         // Upload logo if provided
