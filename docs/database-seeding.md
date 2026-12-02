@@ -162,7 +162,7 @@ In development mode, a floating panel appears for instant user switching without
 
 ## Review fixtures
 
-The seed artifact holds the public content of production. Production has no Serbian city and no region, so the artifact cannot carry them. `npm run seed -- fixtures`, `setup` and `reset` add two fixtures, and `prisma/seed.ts` adds them to a preview. Each fixture uses fixed ids and upserts, so a second run changes nothing.
+The seed artifact holds the public content of production. Production has no Serbian city. It has one region, `attica`, with status `pending`. The fixtures give a review a Serbian city and a region with known content. `npm run seed -- fixtures`, `setup` and `reset` add two fixtures, and `prisma/seed.ts` adds them to a preview. Each fixture uses fixed ids and upserts, so a second run adds no rows. A second run writes the fields again, so `updatedAt` of each row that it upserts changes.
 
 | Fixture | City id | Status | Source |
 |---|---|---|---|
