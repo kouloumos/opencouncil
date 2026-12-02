@@ -19,6 +19,7 @@ import { ContributionForPerson, type PublicAdministrativeBody } from '@/lib/db/t
 import { ContributionCard, ContributionCardSkeleton } from '@/components/meetings/subject/ContributionCard';
 import { isUserAuthorizedToEdit } from '@/lib/actions/auth';
 import { getAdministrativeBodyTypesForPeople, getBodyTypeLabel, filterPersonByAdminBodyTypes } from '@/lib/utils/administrativeBodies';
+import { isRegion } from '@/lib/utils/authority';
 import { motion } from 'framer-motion';
 import PersonCard from '../persons/PersonCard';
 import { cn, filterActiveRoles, formatDateRange, isRoleActive, getDateRangeFromRoles } from '@/lib/utils';
@@ -420,7 +421,9 @@ export default function PartyC({ city, party, administrativeBodies, seatTotals }
     // the party held.
     const compositionRows = useMemo(() => [
         { key: 'council', label: getBodyTypeLabel('council', city, tCommon), count: composition.council, total: seatTotals.council },
-        { key: 'committee', label: getBodyTypeLabel('committee', city, tCommon), count: composition.committee, total: seatTotals.committee },
+        // The row counts the people on any committee. A region often has
+        // more than one, so its row does not take the name of one of them.
+        { key: 'committee', label: isRegion(city) ? tCommon('regionCommittees') : getBodyTypeLabel('committee', city, tCommon), count: composition.committee, total: seatTotals.committee },
         { key: 'community', label: getBodyTypeLabel('community', city, tCommon), count: composition.community, total: seatTotals.community },
     ].filter(row => row.count > 0), [composition, seatTotals, city, tCommon]);
 
