@@ -14,6 +14,7 @@ async function counts() {
         meetings: await prisma.councilMeeting.count({ where: { cityId } }),
         subjects: await prisma.subject.count({ where: { cityId } }),
         utterances: await prisma.utterance.count({ where: { speakerSegment: { cityId } } }),
+        contributions: await prisma.speakerContribution.count({ where: { subject: { cityId } } }),
         locations: await prisma.location.count({ where: { subjects: { some: { cityId } } } }),
     }
 }
@@ -27,7 +28,7 @@ describe('ensureRegionFixture (#993)', () => {
 
     test('adds a pending region with a released meeting, and a second run changes nothing', async () => {
         const first = await counts()
-        expect(first).toMatchObject({ cities: 1, bodies: 3, people: 5, meetings: 2, subjects: 2, locations: 2 })
+        expect(first).toMatchObject({ cities: 1, bodies: 3, people: 5, meetings: 2, subjects: 2, locations: 2, contributions: 3 })
         expect(first.utterances).toBeGreaterThan(0)
         await ensureRegionFixture(prisma)
         expect(await counts()).toEqual(first)
@@ -49,6 +50,31 @@ describe('ensureRegionFixture (#993)', () => {
             { isHead: true, name: null },
             { isHead: false, name: 'Αντιπεριφερειάρχης Αγροτικής Ανάπτυξης' },
         ])
+    })
+
+    // The subject page shows a regional title next to each statement.
+    test('gives each subject statements by people with a regional role', async () => {
+        const subjects = await prisma.subject.findMany({
+            where: { cityId },
+            select: { id: true, contributions: { select: { speakerId: true }, orderBy: { order: 'asc' } } },
+            orderBy: { id: 'asc' },
+        })
+        expect(subjects).toEqual([
+            { id: 'seed-region-subj-pineios', contributions: [{ speakerId: 'seed-region-person-governor' }] },
+            { id: 'seed-region-subj-skiathos', contributions: [{ speakerId: 'seed-region-person-independent' }, { speakerId: 'seed-region-person-deputy' }] },
+        ])
+        const unlinked = await prisma.utterance.count({ where: { speakerSegment: { cityId }, discussionSubjectId: null } })
+        expect(unlinked).toBe(0)
+    })
+
+    test('has a person on each of the two committees', async () => {
+        const seats = await prisma.role.groupBy({
+            by: ['administrativeBodyId'],
+            where: { administrativeBody: { cityId, type: 'committee' } },
+            _count: true,
+            orderBy: { administrativeBodyId: 'asc' },
+        })
+        expect(seats.map(seat => seat.administrativeBodyId)).toEqual(['seed-region-committee', 'seed-region-committee-environment'])
     })
 
     test('stores a MultiPolygon outline, and each subject location is inside it', async () => {
