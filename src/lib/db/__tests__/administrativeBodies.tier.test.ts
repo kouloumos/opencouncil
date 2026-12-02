@@ -5,7 +5,7 @@
  * tier that changes the type still changes which tier the type stands for.
  */
 const mockFindUnique = jest.fn();
-const mockCityFindUnique = jest.fn();
+const mockQueryRaw = jest.fn();
 const mockCreate = jest.fn();
 const mockUpdate = jest.fn();
 const mockWithUserAuthorizedToEdit = jest.fn();
@@ -17,7 +17,7 @@ jest.mock('@/lib/db/prisma', () => {
             create: (...a: unknown[]) => mockCreate(...a),
             update: (...a: unknown[]) => mockUpdate(...a),
         },
-        city: { findUnique: (...a: unknown[]) => mockCityFindUnique(...a) },
+        $queryRaw: (...a: unknown[]) => mockQueryRaw(...a),
         $transaction: (run: (tx: unknown) => Promise<unknown>) => run(client),
     };
     return { __esModule: true, default: client };
@@ -51,7 +51,7 @@ function asCityAdmin() {
 beforeEach(() => {
     jest.clearAllMocks();
     asCityAdmin();
-    mockCityFindUnique.mockResolvedValue({ authorityType: 'municipality' });
+    mockQueryRaw.mockResolvedValue([{ authorityType: 'municipality' }]);
     const row = ({ data }: { data: object }) => Promise.resolve({ id: 'b1', decisionConventions: null, ...data });
     mockCreate.mockImplementation(row);
     mockUpdate.mockImplementation(row);
@@ -125,16 +125,22 @@ describe('editAdministrativeBody: the tier that the edit leaves', () => {
 
 describe('the body types of a region (#993)', () => {
     const COMMITTEE = { ...NEW_BODY, name: 'Περιφερειακή Επιτροπή', name_en: 'Regional Committee', type: 'committee' as const, tier: 'primary' as const };
+    // The kind is read from the locked row, inside the write (#1005 review).
+    const expectCityLocked = (cityId: string) => {
+        const [sql, id] = mockQueryRaw.mock.calls[0] as [TemplateStringsArray, string];
+        expect(sql.join('?')).toMatch(/FOR UPDATE/);
+        expect(id).toBe(cityId);
+    };
     const stored = (type: string) => mockFindUnique.mockResolvedValue({ cityId: 'thessaly', type, tier: 'primary' });
 
     beforeEach(() => {
         mockWithUserAuthorizedToEdit.mockResolvedValue(undefined);
-        mockCityFindUnique.mockResolvedValue({ authorityType: 'region' });
+        mockQueryRaw.mockResolvedValue([{ authorityType: 'region' }]);
     });
 
     it.each(['council', 'committee'] as const)('creates a %s', async type => {
         await createAdministrativeBody({ ...COMMITTEE, type });
-        expect(mockCityFindUnique).toHaveBeenCalledWith({ where: { id: 'zografou' }, select: { authorityType: true } });
+        expectCityLocked('zografou');
         expect(mockCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ type }) });
     });
 
@@ -146,7 +152,7 @@ describe('the body types of a region (#993)', () => {
     it('answers 400 to an edit that makes a committee a community, and writes nothing', async () => {
         stored('committee');
         await expect(editAdministrativeBody('b1', { type: 'community' })).rejects.toThrow(BadRequestError);
-        expect(mockCityFindUnique).toHaveBeenCalledWith({ where: { id: 'thessaly' }, select: { authorityType: true } });
+        expectCityLocked('thessaly');
         expect(mockUpdate).not.toHaveBeenCalled();
     });
 
@@ -161,12 +167,12 @@ describe('the body types of a region (#993)', () => {
         stored('community');
         await editAdministrativeBody('b1', { name: 'Κοινότητα', type: 'community' });
         await editAdministrativeBody('b1', { name: 'Κοινότητα' });
-        expect(mockCityFindUnique).not.toHaveBeenCalled();
+        expect(mockQueryRaw).not.toHaveBeenCalled();
         expect(mockUpdate).toHaveBeenCalledTimes(2);
     });
 
     it('answers 404 to a new body of a city that does not exist', async () => {
-        mockCityFindUnique.mockResolvedValue(null);
+        mockQueryRaw.mockResolvedValue([]);
         await expect(createAdministrativeBody(COMMITTEE)).rejects.toThrow(NotFoundError);
         expect(mockCreate).not.toHaveBeenCalled();
     });

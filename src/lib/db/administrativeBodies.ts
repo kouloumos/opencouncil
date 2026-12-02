@@ -2,12 +2,12 @@
 // src/lib/actions/administrativeBodies.ts, and the API routes check their
 // input with zod.
 import "server-only";
-import { AdministrativeBody, AdministrativeBodyType, Prisma, Realm } from '@prisma/client';
+import { AdministrativeBody, AdministrativeBodyType, AuthorityType, Prisma, Realm } from '@prisma/client';
 import prisma from "./prisma";
 import { createCache } from "../cache/index";
 import { cityListTags } from "./cityListing";
 import { withUserAuthorizedToEdit } from "../auth";
-import { BadRequestError, ConflictError, NotFoundError } from "@/lib/api/errors";
+import { ApiError, BadRequestError, ConflictError, NotFoundError } from "@/lib/api/errors";
 import { PUBLIC_CITY_WHERE } from "@/lib/cityStatus";
 import { getActiveRoleCondition } from "@/lib/utils/roles";
 import type { DirectoryBodyType } from "@/lib/realm";
@@ -186,9 +186,14 @@ export async function getMeetingBodySettings(cityId: string, meetingId: string):
 /**
  * A region has a council and committees only (#993): a write does not give it
  * a body of another type. authorityAllowsBodyType holds the rule.
+ *
+ * Call it inside the transaction of the write. It locks the row of the city,
+ * as a change of the kind of the city and an import of bodies do. So a change
+ * of kind that runs at the same time waits for this write, and then sees the
+ * body.
  */
-async function withBodyTypeAllowed(cityId: string, type: AdministrativeBodyType): Promise<void> {
-    const city = await prisma.city.findUnique({ where: { id: cityId }, select: { authorityType: true } });
+async function withBodyTypeAllowed(tx: Prisma.TransactionClient, cityId: string, type: AdministrativeBodyType): Promise<void> {
+    const [city] = await tx.$queryRaw<{ authorityType: AuthorityType }[]>`SELECT "authorityType" FROM "City" WHERE id = ${cityId} FOR UPDATE`;
     if (!city) throw new NotFoundError('City not found');
     if (!authorityAllowsBodyType(city, type)) {
         throw new BadRequestError(bodyTypeRefusal(city, type));
@@ -201,11 +206,11 @@ export async function createAdministrativeBody(
 ): Promise<AdministrativeBodyWithSettings> {
     await withUserAuthorizedToEdit({ cityId: bodyData.cityId });
     if (tierNeedsSuperadmin(bodyData, null)) await withUserAuthorizedToEdit({});
-    await withBodyTypeAllowed(bodyData.cityId, bodyData.type);
     try {
         const { cityId, name, name_en, type, tier, notificationBehavior, showUnreviewedTranscript, youtubeChannelUrl, diavgeiaUnitIds, place } = bodyData;
         // One transaction: a body is never left without the settings its request carried
         const newBody = await prisma.$transaction(async (tx) => {
+            await withBodyTypeAllowed(tx, cityId, type);
             const created = await tx.administrativeBody.create({
                 data: { cityId, name, name_en, type, tier, notificationBehavior, showUnreviewedTranscript, youtubeChannelUrl, diavgeiaUnitIds, place },
             });
@@ -214,6 +219,7 @@ export async function createAdministrativeBody(
         });
         return withParsedConventions(newBody);
     } catch (error) {
+        if (error instanceof ApiError) throw error;
         console.error('Error creating administrative body:', error);
         throw new Error('Failed to create administrative body');
     }
@@ -234,12 +240,12 @@ export async function editAdministrativeBody(
     // A field that the write leaves out keeps its stored value.
     const next = { type: bodyData.type ?? existingBody.type, tier: bodyData.tier ?? existingBody.tier };
     if (tierNeedsSuperadmin(next, existingBody)) await withUserAuthorizedToEdit({});
-    // A body keeps the type it has: only a change of type meets the rule.
-    if (next.type !== existingBody.type) await withBodyTypeAllowed(existingBody.cityId, next.type);
     try {
         // Only the fields an editor may change. A caller's cityId or conventions never reach the row.
         const { name, name_en, type, tier, notificationBehavior, showUnreviewedTranscript, youtubeChannelUrl, diavgeiaUnitIds, place } = bodyData;
         const updatedBody = await prisma.$transaction(async (tx) => {
+            // A body keeps the type it has: only a change of type meets the rule.
+            if (next.type !== existingBody.type) await withBodyTypeAllowed(tx, existingBody.cityId, next.type);
             const updated = await tx.administrativeBody.update({
                 where: { id },
                 data: { name, name_en, type, tier, notificationBehavior, showUnreviewedTranscript, youtubeChannelUrl, diavgeiaUnitIds, place },
@@ -249,6 +255,7 @@ export async function editAdministrativeBody(
         });
         return withParsedConventions(updatedBody);
     } catch (error) {
+        if (error instanceof ApiError) throw error;
         console.error('Error editing administrative body:', error);
         throw new Error('Failed to edit administrative body');
     }

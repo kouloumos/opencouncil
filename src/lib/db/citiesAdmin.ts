@@ -67,7 +67,9 @@ export async function editCityDirect(id: string, cityData: CityEdit): Promise<Ci
  * keeps its kind does not fail on a body that is older than the rule.
  */
 async function assertAuthorityTypeAllowed(cityId: string, authorityType: AuthorityType, db: Prisma.TransactionClient): Promise<void> {
-    const city = await db.city.findUnique({ where: { id: cityId }, select: { authorityType: true } });
+    // The lock makes a body write of the same city wait, or makes this wait
+    // for it. Each body writer locks the row before it checks the kind.
+    const [city] = await db.$queryRaw<Pick<City, 'authorityType'>[]>`SELECT "authorityType" FROM "City" WHERE id = ${cityId} FOR UPDATE`;
     if (!city || city.authorityType === authorityType) return;
 
     const bodies = await db.administrativeBody.findMany({ where: { cityId }, select: { type: true }, distinct: ['type'] });
