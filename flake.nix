@@ -303,6 +303,21 @@
       # app, and CI's integration job (through `.#seed-tools`) all take them from
       # this list, so they run the versions that flake.lock pins.
       mkSeedTools = pkgs: with pkgs; [ greenmask zstd gnutar gzip ];
+
+      # Compares the roles and rights of a PostgreSQL server with a file, for
+      # scripts/db-access. It is not in nixpkgs.
+      mkLdap2pg = pkgs: pkgs.buildGoModule rec {
+        pname = "ldap2pg";
+        version = "6.6.0";
+        src = pkgs.fetchFromGitHub {
+          owner = "dalibo";
+          repo = "ldap2pg";
+          rev = "v${version}";
+          hash = "sha256-yTCEOj81gR32GfMiYnZWIjP3ebwZKapIhG3V5FpjVHU=";
+        };
+        vendorHash = "sha256-MQ6h2FF1gJO3efaq9dndEWUu+XSqsYP3f2tdaPjuYak=";
+        subPackages = [ "." ];
+      };
     in {
       # Export shared builders for use by nixosModules
       lib = { inherit mkPostgis335 mkPostgresCompat mkPrismaEnv mkOpenSslEnv mkPrismaToolchain mkAppRuntimeEnv; };
@@ -319,6 +334,7 @@
               rclone         # S3 client for the test-backup skill (fetch dumps from DO Spaces)
             ])
             ++ (mkSeedTools pkgs)
+            ++ [ (mkLdap2pg pkgs) ]
             ++ (pkgs.lib.optionals pkgs.stdenv.isLinux [
               # Provides libuuid.so.1, required by native deps like `canvas`.
               pkgs.util-linux
@@ -1845,9 +1861,9 @@ EOF
           postgres-postgis = postgres;
           # The seed pipeline's scratch cluster: PostGIS 3.3.5, the version the migrations pin.
           postgres-compat = postgresCompat;
-          # The tools the seed pipeline's e2e test needs, for CI's integration job.
+          # The tools the e2e tests of the seed pipeline and of scripts/db-access need, for CI's integration job.
           # postgresql_16 is the client the dev shell has; the e2e test's server is PostgreSQL 16 too.
-          seed-tools = pkgs.buildEnv { name = "seed-tools"; paths = (mkSeedTools pkgs) ++ [ pkgs.postgresql_16 ]; };
+          seed-tools = pkgs.buildEnv { name = "seed-tools"; paths = (mkSeedTools pkgs) ++ [ pkgs.postgresql_16 (mkLdap2pg pkgs) ]; };
         });
 
       checks = forAllSystems (system: pkgs: _pkgs-unstable:

@@ -73,7 +73,7 @@ jobs:
       - run: npm ci
 
       # The seed pipeline's e2e suite needs greenmask, zstd, and the PostgreSQL 16
-      # client tools. They come from the flake, so CI runs the versions that
+      # client tools, and db-access needs ldap2pg. They come from the flake, so CI runs the versions that
       # flake.lock pins for the dev shell and the seed-pipeline app.
       - uses: cachix/install-nix-action@v32
         with:

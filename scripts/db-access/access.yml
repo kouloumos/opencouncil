@@ -1,0 +1,25 @@
+# Who may use which database. `npm run db-access -- apply` makes the server match
+# this file. See docs/guides/database-access.md.
+#
+# Each database has an owner: a role that owns every table and that nobody signs in
+# as. Each login below it is a pair, <name>_a and <name>_b, that acts as the owner.
+# One of the two is in use, and `rotate` moves to the other one with a new password.
+# No password is ever in this file.
+#
+#   readers     roles that may connect and nothing more; the migrations grant them
+#               the views that they read
+#   extensions  what only the admin can install; an app installs the others itself
+#   logins      one entry for each app that connects. `settings` names the settings of
+#               the App Platform app that hold the connection, each through a pool or
+#               direct. An entry without `app` is for a person: `rotate --save <file>`.
+databases:
+  staging:
+    owner: staging_owner
+    readers: [notis_reader]
+    extensions: [postgis]
+    logins:
+      staging_app:
+        app: opencouncil-stag
+        settings:
+          DATABASE_URL: { pool: stagpool, query: connect_timeout=60&pool_timeout=60&socket_timeout=60 }
+          DIRECT_URL: {}
