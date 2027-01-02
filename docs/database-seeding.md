@@ -204,7 +204,7 @@ You need:
 
 - the Nix dev shell, which brings `rclone`, `greenmask`, and the PostgreSQL tools;
 - the read-only rclone remote `oc-backups` for the backup bucket. Run `nix develop --command bash .claude/skills/test-backup/setup-remote.sh` once;
-- `STAGING_DATABASE_URL`: the direct URL of staging's database (port 25060, not the pool), as a role that owns staging's objects and may create a schema;
+- `STAGING_DATABASE_URL`: the direct URL of staging's database (port 25060, not the pool), as a role that owns staging's objects and may create a schema. The login `staging_refresh` is for this: see [Database access](./guides/database-access.md). Lock it after the run;
 - a checkout of the commit that staging runs. The script refuses a checkout whose newest migration is not staging's.
 
 ```bash

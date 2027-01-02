@@ -43,6 +43,7 @@ Deep dives into specific features — architecture, data flow, and implementatio
 Procedures for working with the deployed environments.
 
 - **[guides/preview-deployments.md](./guides/preview-deployments.md)** — Automated per-PR preview environments: GitHub Actions flow, NixOS droplet, port mapping, Caddy config
+- **[guides/database-access.md](./guides/database-access.md)** — Who may use which database: the access file, the command that applies it, password rotation, and what to do when a password leaked
 - **[guides/cachix-setup.md](./guides/cachix-setup.md)** — Nix binary cache configuration for preview deployment builds
 - **[admin-alerts.md](./admin-alerts.md)** — The categories of the Discord alerts, which channel each alert reaches, and the webhook setup
 - **[guides/public-work-limits.md](./guides/public-work-limits.md)** — Limits on public entry points that reach paid services: the caps per client, the shared daily budgets, and the five questions for a new public entry point
